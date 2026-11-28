@@ -1,59 +1,55 @@
-import 'dart:convert';
-import 'dart:io';
 
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../models/diary_entry.dart';
 
 class StorageService {
   static const String _storageKey = 'diary_entries';
 
-  // Save photo permanently in app directory
-  static Future<String> savePhoto(String imagePath) async {
-    final directory = await getApplicationDocumentsDirectory();
-
-    final extension = imagePath.contains('.')
-        ? imagePath.substring(imagePath.lastIndexOf('.'))
-        : '.jpg';
-
-    final fileName = 'photo_${DateTime.now().microsecondsSinceEpoch}$extension';
-
-    final newPath = '${directory.path}/$fileName';
-
-    final imageFile = File(imagePath);
-
-    await imageFile.copy(newPath);
-
-    return newPath;
+  static Future<String> savePhoto(XFile image) async {
+    final bytes = await image.readAsBytes();
+    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 
-  // Save diary entry
   static Future<void> saveEntry(DiaryEntry entry) async {
     final prefs = await SharedPreferences.getInstance();
 
-    List<String> entries = prefs.getStringList(_storageKey) ?? [];
+    final entries = prefs.getStringList(_storageKey) ?? [];
 
     entries.add(jsonEncode(entry.toJson()));
 
-    await prefs.setStringList(_storageKey, entries);
+    final success = await prefs.setStringList(
+      _storageKey,
+      entries,
+    );
+
+    if (!success) {
+      throw Exception('Could not save diary entry.');
+    }
   }
 
-  // Load all diary entries
   static Future<List<DiaryEntry>> getEntries() async {
     final prefs = await SharedPreferences.getInstance();
 
-    List<String> entries = prefs.getStringList(_storageKey) ?? [];
+    final entries = prefs.getStringList(_storageKey) ?? [];
 
-    return entries.map((item) {
-      return DiaryEntry.fromJson(jsonDecode(item) as Map<String, dynamic>);
-    }).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return entries
+        .map(
+          (item) => DiaryEntry.fromJson(
+            jsonDecode(item) as Map<String, dynamic>,
+          ),
+        )
+        .toList()
+      ..sort(
+        (a, b) => b.timestamp.compareTo(a.timestamp),
+      );
   }
 
-  // Delete all diary entries
   static Future<void> clearEntries() async {
     final prefs = await SharedPreferences.getInstance();
-
     await prefs.remove(_storageKey);
   }
 }
